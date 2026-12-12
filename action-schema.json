@@ -9,7 +9,7 @@
       "additionalProperties": false,
       "required": ["kind", "target", "text", "old_text"],
       "properties": {
-        "kind": {"type": "string", "enum": ["none", "create_file", "append_text", "replace_text", "read_file", "minimize_window"]},
+        "kind": {"type": "string", "enum": ["none", "create_file", "append_text", "replace_text", "read_file", "minimize_window", "dance", "stop_dance", "outfits", "switch_outfit", "toggle_outfit"]},
         "target": {"type": "string"},
         "text": {"type": "string"},
         "old_text": {"type": "string"}

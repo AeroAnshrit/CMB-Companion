@@ -10,6 +10,7 @@ from threading import Thread
 import wave
 
 from desktop_actions import CompanionTurn
+from avatar import AvatarControls
 
 logger = logging.getLogger("uvicorn.error")
 PERSONA = (
@@ -33,6 +34,9 @@ ACTION_INSTRUCTIONS = (
     "For append_text include any needed line break in text. For replace_text give the exact old text and replacement. "
     "If the old text or target is unclear, ask for it without proposing an operation. "
     "For minimize_window use the window name. Fill irrelevant fields with empty strings. "
+    "If asked to dance, propose dance with the requested song title, or an empty target for any dance. "
+    "Use stop_dance to stop. Use outfits for available clothes, switch_outfit to wear an exact named option, "
+    "and toggle_outfit when asked to toggle an exact named option. "
     "An operation is only a proposal; never tell the user you performed it."
 )
 
@@ -86,13 +90,14 @@ class CodexChat:
 
 
 class SpokenReplies:
-    def __init__(self, directory: str) -> None:
+    def __init__(self, directory: str, avatar: AvatarControls | None = None) -> None:
         root = Path(directory)
         self.model_path = root / "kokoro-v1.0.int8.onnx"
         self.voices_path = root / "voices-v1.0.bin"
         if not self.model_path.is_file() or not self.voices_path.is_file():
             raise RuntimeError("The Kokoro voice files are missing")
         self.name = os.getenv("MATE_VOICE", "af_sky")
+        self.avatar = avatar
         self.requests: Queue[str] = Queue(maxsize=4)
         Thread(target=self._play, name="mate-speech", daemon=True).start()
 
@@ -116,12 +121,18 @@ class SpokenReplies:
         while True:
             reply = self.requests.get()
             try:
-                samples, sample_rate = voice.create(reply, voice=self.name, speed=1.08, lang="en-us")
+                samples, sample_rate = voice.create(reply, voice=self.name, speed=1.0, lang="en-us")
                 buffer = io.BytesIO()
                 with wave.open(buffer, "wb") as wav:
                     wav.setparams((1, 2, sample_rate, 0, "NONE", "not compressed"))
                     wav.writeframes((samples.clip(-1, 1) * 32767).astype("<i2").tobytes())
-                winsound.PlaySound(buffer.getvalue(), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                if self.avatar:
+                    self.avatar.signal("speak_begin")
+                try:
+                    winsound.PlaySound(buffer.getvalue(), winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                finally:
+                    if self.avatar:
+                        self.avatar.signal("speak_end")
                 logger.info("Played Mate Engine spoken reply (%s)", self.name)
             except Exception:
                 logger.exception("Could not play a Mate Engine spoken reply")

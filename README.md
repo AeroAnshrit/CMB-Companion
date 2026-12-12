@@ -26,7 +26,7 @@ $env:MATE_VOICE = 'af_sky'
 .\.venv\Scripts\python.exe -m uvicorn bridge:app --host 127.0.0.1 --port 8000
 ```
 
-Live dialogue sends recent turns to the model through the signed-in Codex CLI. The persona asks the model to match the user's language. The installed Sky voice is configured for English and plays spoken replies through Windows' default output device.
+Live dialogue sends recent turns to the model through the signed-in Codex CLI. The persona asks the model to match the user's language. Speech plays through Windows' default output device. The local setup uses Kokoro's Japanese `jf_alpha` voice with English pronunciation. Set `MATE_VOICE` to choose another preset.
 
 ## Give the companion a workspace
 
@@ -51,6 +51,9 @@ The model proposes an action. The local bridge checks the request and reports th
 
 ## Outfits and dancing
 
+- To control the avatar from chat on Mate Engine X3.3, exit Mate Engine and run `python install_avatar.py <Mate Engine folder> <Roslyn csc.dll>`. The installer compiles the C# source against the installed Unity assemblies and saves copies of both Unity manifests. Use [Microsoft.Net.Compilers.Toolset 4.11.0](https://www.nuget.org/packages/Microsoft.Net.Compilers.Toolset/4.11.0) with .NET 8 and the package's `tasks/netcore/bincore/csc.dll`.
+- Set `MATE_AVATAR_DIR` to `%USERPROFILE%\AppData\LocalLow\Shinymoon\MateEngineX\CMBCompanion` when starting the bridge. Use the same authenticated preset as desktop actions. The avatar bridge mutes the stock chat cue, tilts the humanoid head during model generation, and starts the talking animation during speech playback.
+- In the avatar chat, try `Please dance to Arona Dance`, `Please stop dancing`, `Please list your outfits`, or `Please toggle Head Dress`. Named dances and clothes depend on the installed library and the active avatar.
 - The avatar's **Clothes** menu or `Tab` can toggle clothes and accessories included by the avatar creator with `MEClothes`. An avatar with no outfit toggles needs a compatible outfit-enabled `.me` avatar or a revised model. [MateSDK outfit controls](https://github.com/shinyflvre/Mate-Engine/wiki/MateSDK#meclothes)
 - The song search shows the installed dance library. Add a compatible dance using Mate Engine's dance import controls, or place legacy `.unity3d` dances in `MateEngineX_Data/StreamingAssets/CustomDances`. [Mate Engine dance formats](https://github.com/shinyflvre/Mate-Engine/wiki/Create-a-Dance-Mod)
 

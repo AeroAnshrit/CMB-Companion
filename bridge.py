@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from companion import CodexChat, SpokenReplies
 from desktop_actions import CompanionTurn, DesktopActions
+from avatar import AvatarControls
 
 OVERRIDE = re.compile(r"^(?:!now|serious)(?=$|[\s:,.!?-])[\s:,.!?-]*", re.I)
 PLEASE = re.compile(r"\bplease\b", re.I)
@@ -132,12 +133,13 @@ def create_app() -> FastAPI:
     if backend not in {"demo", "codex"}:
         raise ValueError("MATE_CHAT_BACKEND must be demo or codex")
     model = CodexChat() if backend == "codex" else None
-    voice = SpokenReplies(os.environ["MATE_VOICE_DIR"]) if os.getenv("MATE_VOICE_DIR") else None
+    avatar = AvatarControls(os.environ["MATE_AVATAR_DIR"]) if os.getenv("MATE_AVATAR_DIR") else None
+    voice = SpokenReplies(os.environ["MATE_VOICE_DIR"], avatar) if os.getenv("MATE_VOICE_DIR") else None
     action_root = os.getenv("MATE_ACTION_ROOT")
     action_token = os.getenv("MATE_ACTION_TOKEN", "")
     if action_root and (not model or len(action_token) < 32 or not action_token.isascii()):
         raise ValueError("Desktop actions need live Codex chat and a long ASCII MATE_ACTION_TOKEN")
-    actions = DesktopActions(action_root) if action_root else None
+    actions = DesktopActions(action_root, avatar) if action_root else None
     app = FastAPI(title="CMB Companion")
 
     @app.get("/health")
@@ -147,6 +149,8 @@ def create_app() -> FastAPI:
             result["voice"] = voice.name
         if actions:
             result["desktop_actions"] = True
+        if avatar:
+            result["avatar_controls"] = True
         return result
 
     @app.post("/v1/chat/completions")
@@ -166,6 +170,9 @@ def create_app() -> FastAPI:
                     if text is not None else Decision("warmup", ""))
         reply = decision.reply
         if model and text is not None:
+            animation_id = uuid4().hex if avatar and mate_client else None
+            if animation_id:
+                avatar.signal("think_begin", animation_id)
             try:
                 allow_action = bool(actions and trusted and decision.approved_prompt)
                 answer = model.answer(dialog, decision.state, decision.approved_prompt, allow_action=allow_action)
@@ -179,6 +186,9 @@ def create_app() -> FastAPI:
             except (OSError, RuntimeError) as error:
                 logger.warning("Live model unavailable: %s", type(error).__name__)
                 reply = "My chat model is taking a dramatic pause. Try again in a moment."
+            finally:
+                if animation_id:
+                    avatar.signal("think_end", animation_id)
         if mate_client and text is not None:
             logger.info("Mate Engine chat turn: %s", decision.state)
             if voice:

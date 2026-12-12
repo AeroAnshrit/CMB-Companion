@@ -9,9 +9,13 @@ import time
 from pydantic import BaseModel, Field
 from typing import Literal
 
+from avatar import AvatarControls
+
+AVATAR_ACTIONS = {"dance", "stop_dance", "outfits", "switch_outfit", "toggle_outfit"}
 
 class Action(BaseModel):
-    kind: Literal["none", "create_file", "append_text", "replace_text", "read_file", "minimize_window"]
+    kind: Literal["none", "create_file", "append_text", "replace_text", "read_file", "minimize_window",
+                  "dance", "stop_dance", "outfits", "switch_outfit", "toggle_outfit"]
     target: str = Field(max_length=300)
     text: str = Field(max_length=12000)
     old_text: str = Field(max_length=12000)
@@ -27,13 +31,18 @@ TEXT_SUFFIXES = {".txt", ".md", ".csv", ".tsv", ".json", ".yaml", ".yml", ".toml
 
 
 class DesktopActions:
-    def __init__(self, directory: str) -> None:
+    def __init__(self, directory: str, avatar: AvatarControls | None = None) -> None:
         self.root = Path(directory).resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("The companion needs an existing workspace directory")
         self.lock = Lock()
+        self.avatar = avatar
 
     def execute(self, action: Action) -> str:
+        if action.kind in AVATAR_ACTIONS:
+            if self.avatar is None:
+                raise ValueError("The Mate Engine avatar controls are not connected.")
+            return self.avatar.execute(action.kind, action.target)
         if action.kind == "minimize_window":
             return minimize_window(action.target)
         with self.lock:
