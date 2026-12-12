@@ -1,6 +1,7 @@
 import json
 import logging
 from pathlib import Path
+from threading import Lock
 import time
 from uuid import uuid4
 
@@ -12,6 +13,12 @@ class AvatarControls:
     def __init__(self, directory: str) -> None:
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
+        self.dance_lock = Lock()
+        self.dance_revision = 0
+
+    def current_dance_revision(self) -> int:
+        with self.dance_lock:
+            return self.dance_revision
 
     def _submit(self, kind: str, target: str) -> tuple[Path, Path]:
         stem = self.directory / f"{time.time_ns():020d}-{uuid4().hex}"
@@ -27,9 +34,14 @@ class AvatarControls:
         except OSError:
             logger.warning("Could not signal avatar activity: %s", kind)
 
-    def execute(self, kind: str, target: str = "") -> str:
-        request, response = self._submit(kind, target)
-        deadline = time.monotonic() + (8 if kind == "dance" else 3)
+    def execute(self, kind: str, target: str = "", *, dance_revision: int | None = None) -> str:
+        with self.dance_lock:
+            if kind in {"stop_dance", "pause_dance"}:
+                self.dance_revision += 1
+            if kind == "dance" and dance_revision is not None and dance_revision != self.dance_revision:
+                raise ValueError("I cancelled that dance after your playback command.")
+            request, response = self._submit(kind, target)
+        deadline = time.monotonic() + {"dance": 8, "stop_dance": 5}.get(kind, 3)
         try:
             while time.monotonic() < deadline:
                 if response.is_file():

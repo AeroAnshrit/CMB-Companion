@@ -11,11 +11,13 @@ from typing import Literal
 
 from avatar import AvatarControls
 
-AVATAR_ACTIONS = {"dance", "stop_dance", "outfits", "switch_outfit", "toggle_outfit"}
+AVATAR_ACTIONS = {"dance", "stop_dance", "pause_dance", "resume_dance", "outfits", "switch_outfit", "toggle_outfit",
+                  "sit_on_window", "stand_up"}
 
 class Action(BaseModel):
     kind: Literal["none", "create_file", "append_text", "replace_text", "read_file", "minimize_window",
-                  "dance", "stop_dance", "outfits", "switch_outfit", "toggle_outfit"]
+                  "dance", "stop_dance", "pause_dance", "resume_dance", "outfits", "switch_outfit", "toggle_outfit",
+                  "sit_on_window", "stand_up"]
     target: str = Field(max_length=300)
     text: str = Field(max_length=12000)
     old_text: str = Field(max_length=12000)
@@ -38,11 +40,11 @@ class DesktopActions:
         self.lock = Lock()
         self.avatar = avatar
 
-    def execute(self, action: Action) -> str:
+    def execute(self, action: Action, *, dance_revision: int | None = None) -> str:
         if action.kind in AVATAR_ACTIONS:
             if self.avatar is None:
                 raise ValueError("The Mate Engine avatar controls are not connected.")
-            return self.avatar.execute(action.kind, action.target)
+            return self.avatar.execute(action.kind, action.target, dance_revision=dance_revision)
         if action.kind == "minimize_window":
             return minimize_window(action.target)
         with self.lock:

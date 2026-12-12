@@ -23,7 +23,14 @@ OVERRIDE = re.compile(r"^(?:!now|serious)(?=$|[\s:,.!?-])[\s:,.!?-]*", re.I)
 PLEASE = re.compile(r"\bplease\b", re.I)
 FINE = re.compile(r"^fine(?=$|[\s:,.!?-])", re.I)
 ACKNOWLEDGEMENT = re.compile(r"^(?:fine|please)(?:[\s,!.?]+(?:fine|please))*[\s,!.?]*$", re.I)
+CASUAL_REACTION = re.compile(r"^(?:hi|hey|hello|lol|lmao|thanks|thank you|(?:that (?:was|is) )?not funny|cute|nice|wow|haha)[.!?]*$", re.I)
 CHATML_TURN = re.compile(r"<\|im_start\|>([^\r\n]*)\r?\n(.*?)<\|im_end\|>", re.S)
+PLAYBACK_COMMAND = re.compile(
+    r"(?:(?:!now|serious|please|can you|could you|would you)[\s,:-]+)*"
+    r"(stop|pause|resume|unpause)(?:\s+(?:dancing|the dance|the music|playback|moving|it))?"
+    r"(?:[\s,]+(?:now|already|please|for me))*[.!?]*", re.I,
+)
+PLAYBACK_ACTION = {"stop": "stop_dance", "pause": "pause_dance", "resume": "resume_dance", "unpause": "resume_dance"}
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -96,6 +103,9 @@ class AttitudeGate:
                 self.pending.pop(session, None)
                 return Decision("overridden", "Fine. Serious mode. Request approved. This is the demo, so I'm staying put.", prompt)
 
+            if CASUAL_REACTION.fullmatch(text):
+                return Decision("chat", "I'm listening. Mostly.")
+
             if pending:
                 self.pending.move_to_end(session)
                 if not polite:
@@ -128,7 +138,7 @@ def completion_events(metadata: dict, reply: str, *, send_done: bool = True) -> 
 
 
 def create_app() -> FastAPI:
-    gate = AttitudeGate(float(os.getenv("MATE_STUBBORN_CHANCE", "0.2")))
+    gate = AttitudeGate(float(os.getenv("MATE_STUBBORN_CHANCE", "0.3")))
     backend = os.getenv("MATE_CHAT_BACKEND", "demo")
     if backend not in {"demo", "codex"}:
         raise ValueError("MATE_CHAT_BACKEND must be demo or codex")
@@ -166,10 +176,20 @@ def create_app() -> FastAPI:
         session = x_mate_session or request.user or "mate-engine"
         if actions:
             session = f"{'paired' if trusted else 'chat'}:{session}"
-        decision = (gate.respond(session, text)
-                    if text is not None else Decision("warmup", ""))
+        playback = PLAYBACK_COMMAND.fullmatch(text) if text and trusted and avatar else None
+        if playback:
+            kind = PLAYBACK_ACTION[playback[1].lower()]
+            try:
+                playback_reply = avatar.execute(kind)
+                logger.info("CMB Companion completed %s", kind)
+            except (OSError, ValueError) as error:
+                playback_reply = str(error) if isinstance(error, ValueError) else "The dance player is unavailable."
+            decision = Decision("dance-control", playback_reply)
+        else:
+            decision = gate.respond(session, text) if text is not None else Decision("warmup", "")
         reply = decision.reply
-        if model and text is not None:
+        if model and text is not None and not playback:
+            dance_revision = avatar.current_dance_revision() if avatar else None
             animation_id = uuid4().hex if avatar and mate_client else None
             if animation_id:
                 avatar.signal("think_begin", animation_id)
@@ -179,8 +199,10 @@ def create_app() -> FastAPI:
                 reply = answer.reply if isinstance(answer, CompanionTurn) else answer
                 if allow_action and isinstance(answer, CompanionTurn) and answer.action.kind != "none":
                     try:
-                        reply = actions.execute(answer.action)
+                        reply = actions.execute(answer.action, dance_revision=dance_revision)
                         logger.info("CMB Companion completed %s", answer.action.kind)
+                        if decision.state == "approved" and answer.action.kind in {"dance", "switch_outfit", "toggle_outfit"}:
+                            reply += " " + random.choice(("Try to keep up.", "You're welcome, obviously.", "Happy now?"))
                     except (OSError, ValueError) as error:
                         reply = str(error) if isinstance(error, ValueError) else "I couldn't open that file. Check the name and whether it's in use."
             except (OSError, RuntimeError) as error:
