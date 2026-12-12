@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reply", "action"],
+  "properties": {
+    "reply": {"type": "string"},
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "target", "text", "old_text"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["none", "create_file", "append_text", "replace_text", "read_file", "minimize_window"]},
+        "target": {"type": "string"},
+        "text": {"type": "string"},
+        "old_text": {"type": "string"}
+      }
+    }
+  }
+}
